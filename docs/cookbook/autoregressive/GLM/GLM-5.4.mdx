@@ -29,6 +29,22 @@ See [Install SGLang](/docs/get-started/install) for host driver and container to
 <Accordion title="Install and prepare Ascend NPUs">
 
 Follow the [GLM-5.4 deployment tutorial](/docs/hardware-platforms/ascend-npus/model-deployment/tutorials/glm_5_4#installation) to prepare the 950PR environment.
+
+<Tabs>
+<Tab title="950PR">
+
+Use a compatible SGLang checkout, CANN environment, and custom operators. Set `SGLANG_ROOT` to the checkout inside the container.
+
+```bash Command
+unset http_proxy https_proxy HTTP_PROXY HTTPS_PROXY all_proxy ALL_PROXY ASCEND_LAUNCH_BLOCKING
+unset HCCL_IF_IP HCCL_SOCKET_FAMILY RANK_TABLE_FILE
+SGLANG_ROOT=/workspace/sglang
+export PYTHONPATH="${SGLANG_ROOT}/python:${PYTHONPATH:-}"
+```
+
+</Tab>
+</Tabs>
+
 Run the generated **Python** command inside the container with your MXFP8 checkpoint path and network settings.
 
 </Accordion>

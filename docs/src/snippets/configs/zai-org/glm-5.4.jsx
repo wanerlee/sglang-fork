@@ -413,7 +413,6 @@ sgl-eval run ruler2 \\
       // Each PD worker loads its own TP8 instance on one eight-device node.
       const host = role === "prefill" ? "{{PREFILL_HOST}}" : "{{DECODE_HOST}}";
       const env = [
-        "HCCL_CONNECT_TIMEOUT=300", "HCCL_EXEC_TIMEOUT=600", "ACL_DEVICE_SYNC_TIMEOUT=900",
         "HCCL_BUFFSIZE=500", "STREAMS_PER_DEVICE=32", "SGLANG_SET_CPU_AFFINITY=1",
         "PYTORCH_NPU_ALLOC_CONF=expandable_segments:True",
         ...(single ? [
@@ -432,26 +431,22 @@ sgl-eval run ruler2 \\
         "--trust-remote-code",
         "--device npu",
         "--attention-backend ascend",
-        "--nnodes 1", "--node-rank 0", "--tp-size 8", "--dp-size 1",
+        "--tp-size 8",
         "--page-size 128",
         "--moe-a2a-backend ascend_ops",
         `--moe-ascend-ops-config '{"prefill":"allgather","decode":"low_latency"}'`,
-        "--watchdog-timeout 9000",
         "--max-running-requests 8",
         "--chunked-prefill-size 4096",
         "--disable-prefill-cuda-graph",
-        "--enable-metrics",
         "--swa-full-tokens-ratio 0.1",
         ...(single ? [
-          "--host {{HOST_IP}}", "--port {{PORT}}", "--dist-init-addr 127.0.0.1:5000",
+          "--host {{HOST_IP}}", "--port {{PORT}}",
           "--quantization mxfp8", "--language-model-only",
-          "--kv-cache-dtype fp8_e4m3",
           "--mem-fraction-static 0.92", "--max-prefill-tokens 16384",
         ] : [
           '--host "' + host + '"', role === "prefill" ? "--port 30001" : "--port 30002",
           "--disaggregation-mode " + role, "--disaggregation-transfer-backend ascend",
           "--disaggregation-bootstrap-port 8995",
-          "--kv-cache-dtype bfloat16",
           "--mem-fraction-static 0.87", "--max-prefill-tokens 4096",
           "--context-length 32768", "--max-total-tokens 65536",
           "--disable-decode-cuda-graph",
