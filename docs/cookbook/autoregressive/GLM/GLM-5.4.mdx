@@ -28,34 +28,8 @@ See [Install SGLang](/docs/get-started/install) for host driver and container to
 
 <Accordion title="Install and prepare Ascend NPUs">
 
-Use a Linux host with the Ascend driver and a compatible CANN / TorchNPU environment. Follow the
-[Ascend installation guide](/docs/hardware-platforms/ascend-npus/getting-started/installation) and the
-[GLM-5.4 deployment tutorial](/docs/hardware-platforms/ascend-npus/model-deployment/tutorials/glm_5_4#installation) to start a container
-with the NPU devices, driver mounts, and checkpoint directory. Run the setup and the generated **Python** command inside that container.
-
-```bash Command
-docker pull swr.cn-southwest-2.myhuaweicloud.com/base_image/dockerhub/lmsysorg/sglang:cann9.2.0-950-B050
-```
-
-For 950PR, use a compatible SGLang checkout, CANN 9.2.0, and `sgl-kernel-npu` operators. Set `SGLANG_ROOT` to that checkout.
-
-```bash Command
-unset http_proxy https_proxy HTTP_PROXY HTTPS_PROXY all_proxy ALL_PROXY ASCEND_LAUNCH_BLOCKING
-unset HCCL_IF_IP HCCL_SOCKET_FAMILY RANK_TABLE_FILE
-SGLANG_ROOT=/workspace/sglang
-export PYTHONPATH="${SGLANG_ROOT}/python:${PYTHONPATH:-}"
-export ASCEND_USE_FIA=1
-SITE="$(python3 -c 'import sysconfig; print(sysconfig.get_path("purelib"))')/sgl_kernel_npu/_cann/vendors/sgl_kernel_npu"
-export ASCEND_CUSTOM_OPP_PATH="$SITE:${ASCEND_CUSTOM_OPP_PATH:-}"
-export LD_LIBRARY_PATH="$SITE/op_api/lib:${LD_LIBRARY_PATH:-}"
-```
-
-Replace the model path in the generated command with your mounted GLM-5.4 **MXFP8** checkpoint directory.
-Include its configuration, tokenizer, and quantization metadata.
-
-Single-node serving uses FP8 E4M3 KV cache. PD disaggregation uses BF16 KV cache on both prefill and decode nodes.
-
-Replace network placeholders such as `<network-interface>`, `<prefill-host>`, and `<decode-host>` in the generated NPU command with your cluster settings.
+Follow the [GLM-5.4 deployment tutorial](/docs/hardware-platforms/ascend-npus/model-deployment/tutorials/glm_5_4#installation) to prepare the 950PR environment.
+Run the generated **Python** command inside the container with your MXFP8 checkpoint path and network settings.
 
 </Accordion>
 
