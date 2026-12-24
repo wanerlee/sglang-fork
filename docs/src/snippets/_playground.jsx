@@ -3302,6 +3302,7 @@ export const Playground = ({ config }) => {
   const placeholderGroups = (() => {
     const out = { command: [], curl: [] };
     for (const [key, meta] of Object.entries(config.placeholders || {})) {
+      if (meta.target === "curl" && typeof meta.showWhen === "function" && !meta.showWhen(base)) continue;
       (out[meta.target] || (out[meta.target] = [])).push({ key, ...meta });
     }
     return out;
