@@ -223,7 +223,7 @@ export const config = {
       target: "command",
       label: "Bind host",
       default: "0.0.0.0",
-      showWhen: (s) => s.hw === "a5" ? s.pdMode === "single" : s.pdMode !== "router",
+      showWhen: (s) => s.hw === "a5" ? ["single", "router"].includes(s.pdMode) : s.pdMode !== "router",
     },
     PORT: {
       target: "command",
@@ -298,7 +298,7 @@ export const config = {
       target: "curl",
       label: "Server port",
       default: "30000",
-      showWhen: (s) => s.pdMode !== "router",
+      showWhen: (s) => s.hw === "a5" ? s.pdMode === "single" : s.pdMode !== "router",
     },
   },
 
@@ -322,7 +322,7 @@ export const config = {
     ],
   },
 
-  curl: (sel) => `curl http://{{CURL_HOST}}:${sel.hw === "a5" && sel.pdMode !== "single" ? "30000" : sel.pdMode === "router" ? "8000" : "{{CURL_PORT}}"}/v1/chat/completions \\
+  curl: (sel) => `curl http://{{CURL_HOST}}:${sel.hw !== "a5" && sel.pdMode === "router" ? "8000" : "{{CURL_PORT}}"}/v1/chat/completions \\
   -H "Content-Type: application/json" \\
   -d '{
     "model": "{{MODEL_NAME}}",
@@ -393,9 +393,12 @@ sgl-eval run ruler2 \\
         port: 30000,
         command: [
           "sgl-router",
-          "  --model-id {{MODEL_NAME}} --no-tokenizer --policy round_robin",
-          '  --worker-urls "http://{{PREFILL_HOST}}:30001" "http://{{DECODE_HOST}}:30002"',
-          "  --host 0.0.0.0 --port 30000",
+          "  --model-id {{MODEL_NAME}}",
+          "  --no-tokenizer",
+          '  --worker-urls "http://{{PREFILL_HOST}}:30001"',
+          '                "http://{{DECODE_HOST}}:30002"',
+          "  --host {{HOST_IP}}",
+          "  --port 30000",
         ].join(" \\\n"),
       };
       if (role === "router") {
