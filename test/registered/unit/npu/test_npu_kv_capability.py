@@ -53,13 +53,15 @@ try:
         DefaultPoolConfigurator,
         KVCacheConfigurator,
         calculate_mla_kv_cache_dim,
-        sizing_helpers,
     )
     from sglang.srt.mem_cache.kv_cache_configurator import (
         configurator as kv_cache_configurator,
     )
     from sglang.srt.mem_cache.kv_cache_configurator import (
         pool_sizing as pool_configurator,
+    )
+    from sglang.srt.mem_cache.kv_cache_configurator import (
+        sizing_helpers,
     )
     from sglang.srt.mem_cache.kv_cache_dtype import (
         QUANT_MODE_TOKEN_FP8,
