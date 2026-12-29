@@ -256,13 +256,11 @@ def handle_kv4_compatibility(server_args: Any) -> None:
     cfg = resolving_view(server_args)
 
     if cfg.kv_cache_dtype == "mxfp4":
-        from sglang.srt.configs.model_config import is_deepseek_dsa
-        from sglang.srt.hardware_backend.npu.utils import is_npu_arch35
+        if not get_platform().is_npu:
+            raise ValueError("--kv-cache-dtype mxfp4 requires an Ascend NPU.")
 
-        if not get_platform().is_npu or not is_npu_arch35():
-            raise ValueError(
-                "--kv-cache-dtype mxfp4 requires an Ascend arch35 NPU (950/A5)."
-            )
+        from sglang.srt.configs.model_config import is_deepseek_dsa
+
         if not is_deepseek_dsa(model_config_of(server_args).hf_config):
             raise ValueError("--kv-cache-dtype mxfp4 requires a DSA model.")
         return
