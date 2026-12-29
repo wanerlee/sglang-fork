@@ -237,33 +237,32 @@ class TestNpuMlaPoolLayout(CustomTestCase):
         torch.testing.assert_close(rows[:, 272:].view(torch.bfloat16), rope[:, 0])
 
     def test_mxfp4_paged_attention(self):
-        from sglang.srt.hardware_backend.npu.attention.mla_cache import (
-            dequantize_mxfp4_kv_cache,
-        )
+        def unpack(data, scales, *, src_type, dst_type):
+            self.assertEqual(scales.shape, (data.shape[0], 8, 2))
+            return data.repeat_interleave(2, dim=-1).to(dst_type)
 
-        cache = torch.zeros(4, 4, 1, 400, dtype=torch.uint8)
-        # Pages 0, 1, 2 hold 1, 2, 3 respectively. Low nibble comes first.
-        for page, byte in enumerate((0x22, 0x44, 0x55)):
-            cache[page, ..., :256] = byte
-        cache[..., 256:272] = 127
-        cache[3, 0, 0, 0] = 0xC2
-        cache[3, 0, 0, 256] = 128
-        latent, _ = dequantize_mxfp4_kv_cache(cache[3, 0, 0], 512)
-        self.assertEqual(latent[:2].tolist(), [2, -4])
-
-        q = torch.zeros(4, 1, 512, dtype=torch.float16)
-        result = AscendAttnBackend._forward_mxfp4_sparse(
-            q,
-            q[..., :64],
-            cache,
-            torch.tensor([[0, 4], [0, 4], [0, -1], [-1, -1]]),
-            torch.tensor([[1, 0], [2, 0]]),
-            torch.tensor([2, 4]),
-            torch.tensor([5, 2]),
-            1.0,
-        )
-        self.assertEqual(result.dtype, q.dtype)
-        self.assertEqual(result[:, 0, 0].tolist(), [2, 1.5, 3, 0])
+        cache = torch.zeros(4, 128, 1, 400, dtype=torch.uint8)
+        cache[..., :256] = torch.arange(1, 5).view(4, 1, 1, 1)
+        table = torch.tensor([[2, 0, -1], [1, 3, -1]], dtype=torch.int32)[:, :2]
+        # The first query cannot see token 128. The second batch spans two chunks.
+        idx = torch.tensor([[127, 128, -1]], dtype=torch.int32).repeat(66, 1)
+        idx[-1].fill_(-1)
+        q = torch.zeros(66, 1, 512, dtype=torch.float16)
+        with patch("torch_npu.npu_anti_mx_quant", side_effect=unpack):
+            result = AscendAttnBackend._forward_mxfp4_sparse(
+                q,
+                q[..., :64],
+                cache,
+                idx,
+                table,
+                torch.tensor([2, 66]),
+                torch.tensor([129, 192]),
+                1.0,
+            )
+        expected = torch.full_like(q, 3)
+        expected[1] = 2
+        expected[-1] = 0
+        torch.testing.assert_close(result, expected, rtol=0, atol=0)
 
     def assertLayerIdsAlign(self, pool, expected, expected_state):
         ptrs, _, item_lens = pool.get_contiguous_buf_infos()
