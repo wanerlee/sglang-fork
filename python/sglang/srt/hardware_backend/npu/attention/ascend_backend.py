@@ -43,6 +43,7 @@ from sglang.srt.hardware_backend.npu.attention.dsa_index_k import (
 )
 from sglang.srt.hardware_backend.npu.attention.mla_cache import (
     build_mla_prefix_token_indices,
+    dequantize_mxfp4_kv_cache,
     gather_mla_cache_tokens,
 )
 from sglang.srt.hardware_backend.npu.attention.mla_preprocess import (
@@ -2754,7 +2755,41 @@ class AscendAttnBackend(AttentionBackend):
         # V2: Q is already sharded to local by the strategy; single sparse-attn
         # call against the full (gathered) KV, no prev/next balance split.
         topk_indices = _expand_dsa_sparse_indices(topk_indices)
-        if self.token_to_kv_pool.dsa_kv_cache_store_fp8:
+        return self._forward_paged_sparse(
+            q_nope,
+            k_nope,
+            q_pe,
+            k_pe,
+            topk_indices,
+            layer,
+            actual_seq_qlen,
+            actual_seq_lengths_kv,
+        )
+
+    def _forward_paged_sparse(
+        self,
+        q_nope,
+        k_nope,
+        q_pe,
+        k_pe,
+        topk_indices,
+        layer,
+        actual_seq_qlen,
+        actual_seq_lengths_kv,
+    ):
+        packed = self.token_to_kv_pool.dsa_kv_cache_store_fp8
+        if packed and k_nope.dtype == torch.uint8:
+            return self._forward_mxfp4_sparse(
+                q_nope,
+                q_pe,
+                k_nope,
+                topk_indices,
+                self.forward_metadata.block_tables,
+                actual_seq_qlen,
+                actual_seq_lengths_kv,
+                layer.scaling,
+            )
+        if packed:
             return self._forward_fp8_sparse(
                 q_nope,
                 q_pe,
@@ -2820,6 +2855,36 @@ class AscendAttnBackend(AttentionBackend):
             return_softmax_lse=False,
         )
         return attn_out[:, :num_q_heads] if head_padding else attn_out
+
+    @staticmethod
+    def _forward_mxfp4_sparse(
+        q, q_rope, cache, indices, table, q_ends, lengths, scaling
+    ):
+        """Gather only visible top-k rows, bounding scratch space during prefill."""
+        tokens, _, rank = q.shape
+        page = cache.shape[1]
+        rows = cache.view(-1, cache.shape[-1])
+        pos = torch.arange(tokens, device=q.device, dtype=torch.int32)
+        ends = q_ends.to(q.device, torch.int32)
+        batch = torch.searchsorted(ends, pos, right=True).clamp_max(ends.numel() - 1)
+        limit = lengths.to(q.device, torch.int32)[batch] - ends[batch] + pos + 1
+        output = torch.empty_like(q)
+        for start in range(0, tokens, 64):
+            chunk = slice(start, start + 64)
+            idx = indices[chunk].reshape(-1, indices.shape[-1])
+            valid = (idx >= 0) & (idx < limit[chunk, None])
+            idx = idx.masked_fill(~valid, 0)
+            blocks = table[batch[chunk, None], idx // page]
+            slots = (blocks * page + idx % page).masked_fill(~valid, 0)
+            kv, rope = dequantize_mxfp4_kv_cache(rows[slots], rank)
+            kv.masked_fill_(~valid[..., None], 0)
+            scores = torch.bmm(q[chunk], kv.transpose(1, 2)).float()
+            scores += torch.bmm(q_rope[chunk], rope.transpose(1, 2)).float()
+            scores.mul_(scaling).masked_fill_(
+                ~valid[:, None], torch.finfo(scores.dtype).min
+            )
+            output[chunk] = torch.bmm(scores.softmax(-1).to(kv.dtype), kv)
+        return output
 
     def _forward_fp8_sparse(
         self,
@@ -3136,29 +3201,16 @@ class AscendAttnBackend(AttentionBackend):
                     scaling=layer.scaling,
                     fp8_attention=self.dcp_fp8_sparse_attention,
                 )
-            # The pool decides the layout: k_nope is then the packed record.
-            if self.token_to_kv_pool.dsa_kv_cache_store_fp8:
-                attn_out = self._forward_fp8_sparse(
-                    q_nope,
-                    q_pe,
-                    k_nope,
-                    topk_indices,
-                    layer,
-                    actual_seq_qlen,
-                    actual_seq_lengths_kv,
-                    block_table=self.forward_metadata.block_tables,
-                )
-            else:
-                attn_out = self._forward_unquantized_sparse(
-                    q_nope=q_nope,
-                    q_pe=q_pe,
-                    k_nope=k_nope,
-                    k_pe=k_pe,
-                    topk_indices=topk_indices,
-                    scaling=layer.scaling,
-                    actual_seq_qlen=actual_seq_qlen,
-                    actual_seq_lengths_kv=actual_seq_lengths_kv,
-                )
+            attn_out = self._forward_paged_sparse(
+                q_nope,
+                k_nope,
+                q_pe,
+                k_pe,
+                topk_indices,
+                layer,
+                actual_seq_qlen,
+                actual_seq_lengths_kv,
+            )
 
         return attn_out
 

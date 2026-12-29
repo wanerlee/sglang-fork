@@ -256,6 +256,30 @@ class TestForwardPagedFlashAttn(CustomTestCase):
                 inactive.assert_not_called()
 
 
+class TestC4SparseDecode(CustomTestCase):
+    def test_paged_lookup_with_padded_table_and_causal_limits(self):
+        # MXFP4 pairs 0.5, 1, 1.5, 2 with unit scale. Each page is distinct.
+        cache = torch.zeros(4, 128, 1, 400, dtype=torch.uint8)
+        cache[..., :256] = torch.arange(1, 5).view(4, 1, 1, 1) * 0x11
+        cache[..., 256:272] = 127
+        table = torch.tensor([[2, 0, -1], [1, 3, -1]], dtype=torch.int32)[:, :2]
+        # First row can only see token 127. Second request spans the 64-row cut.
+        idx = torch.tensor([[127, 128, -1]], dtype=torch.int32).repeat(66, 1)
+        result = AscendAttnBackend._forward_mxfp4_sparse(
+            torch.zeros(66, 1, 512, dtype=torch.bfloat16),
+            torch.zeros(66, 1, 64, dtype=torch.bfloat16),
+            cache,
+            idx,
+            table,
+            torch.tensor([2, 66]),
+            torch.tensor([129, 192]),
+            1.0,
+        )
+        expected = torch.full_like(result, 1.5)
+        expected[1] = 1.0
+        torch.testing.assert_close(result, expected, rtol=0, atol=0)
+
+
 class TestSparseKVGraphCapacity(CustomTestCase):
     def test_graph_batch_is_checked_before_graph_state_allocation(self):
         from sglang.srt.hardware_backend.npu.sparsity_driven_kv_offload.fused_budget import (

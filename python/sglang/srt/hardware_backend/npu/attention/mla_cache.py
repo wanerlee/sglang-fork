@@ -1,8 +1,11 @@
 """Read pages or compact logical tokens from the NPU MLA cache."""
 
 from collections.abc import Sequence
+from functools import lru_cache
 
 import torch
+
+from sglang.srt.hardware_backend.npu.kv_capability import DSA_MXFP4_BLOCK_SIZE
 
 
 def build_mla_prefix_token_indices(
@@ -78,3 +81,28 @@ def gather_mla_cache_tokens(
         tokens.view(torch.uint8) if tokens.dtype == torch.float8_e4m3fn else tokens
     )
     return torch.index_select(backing, 0, token_indices).view(cache.dtype)
+
+
+@lru_cache
+def _mxfp4_pairs(device: torch.device) -> torch.Tensor:
+    from sglang.srt.layers.quantization.kvfp4_tensor import E2M1_VALUES
+
+    # Each byte stores two E2M1 values, low nibble first.
+    return torch.tensor(
+        [(lo, hi) for hi in E2M1_VALUES for lo in E2M1_VALUES],
+        dtype=torch.bfloat16,
+        device=device,
+    )
+
+
+def dequantize_mxfp4_kv_cache(records: torch.Tensor, rank: int):
+    """Unpack C4 rows into BF16 latent and RoPE."""
+    end = rank // 2
+    offset = end + rank // DSA_MXFP4_BLOCK_SIZE
+    data = records[..., :end]
+    scales = records[..., end:offset].short()
+    # E8M0 and BF16 share the same exponent bias.
+    scales = (scales * 128).view(torch.bfloat16)
+    pairs = _mxfp4_pairs(records.device).index_select(0, data.reshape(-1).int())
+    latent = pairs.view(*scales.shape, DSA_MXFP4_BLOCK_SIZE) * scales.unsqueeze(-1)
+    return latent.flatten(-2), records[..., offset:].view(torch.bfloat16)
