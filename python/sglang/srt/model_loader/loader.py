@@ -258,7 +258,7 @@ def _get_quantization_config(
             )
             if (
                 model_config.is_draft_model
-                and requested_dtype in ("int8", "mxfp4")
+                and requested_dtype == "int8"
                 and not draft_reads_packed_dsa_kv(
                     draft_model_config=model_config,
                     draft_attention_backend=(

@@ -26,7 +26,6 @@ for _name in (
     "sgl_kernel_npu",
     "sgl_kernel_npu.operators",
     "sgl_kernel_npu.operators.attention",
-    "sgl_kernel_npu.operators.mem_cache",
 ):
     sys.modules.setdefault(_name, MagicMock(name=_name))
 import sglang.srt.utils as _utils

@@ -267,7 +267,6 @@ def handle_kv4_compatibility(server_args: Any) -> None:
             raise ValueError(
                 "--kv-cache-dtype mxfp4 is not supported with --dcp-size > 1."
             )
-        return
 
     if "fp4_e4m3_block16" in (
         cfg.kv_cache_dtype,
