@@ -144,7 +144,7 @@ def configure_kv_cache_dtype(
     dtype is labelled "auto", which backends gate FP8 casts and descales on.
 
     ``model_config`` is the runner's own model, which decides whether a draft
-    can keep an INT8 target's packed DSA record."""
+    can keep the target's packed DSA record."""
     if is_draft_worker and speculative_draft_kv_cache_dtype is not None:
         server_args_kv_cache_dtype = speculative_draft_kv_cache_dtype
     kv_cache_dtype_str = server_args_kv_cache_dtype
@@ -222,12 +222,11 @@ def configure_kv_cache_dtype(
         # "auto" is the tag for an unquantized pool; backends gate descale on it.
         kv_cache_dtype_str = "auto"
 
-    # On Ascend, INT8 is the packed DSA record. A draft with any other layout
-    # would cast its K/V to INT8 without scales, so it gets its own
-    # compute-dtype KV.
+    # A draft without the Ascend DSA layout would cast K/V to integers
+    # without scales, so it gets its own compute-dtype KV.
     if (
         is_draft_worker
-        and kv_cache_dtype == torch.int8
+        and kv_cache_dtype_str in ("int8", "mxfp4")
         and get_platform().is_npu
         and not draft_reads_packed_dsa_kv(
             draft_model_config=model_config,
@@ -235,7 +234,7 @@ def configure_kv_cache_dtype(
         )
     ):
         logger.info(
-            "Draft cannot read the target's packed INT8 DSA KV record: "
+            "Draft cannot read the target's packed DSA KV record: "
             "overriding its KV cache dtype %s -> %s.",
             kv_cache_dtype,
             model_dtype,

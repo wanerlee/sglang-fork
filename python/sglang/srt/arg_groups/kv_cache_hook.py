@@ -263,6 +263,10 @@ def handle_kv4_compatibility(server_args: Any) -> None:
 
         if not is_deepseek_dsa(model_config_of(server_args).hf_config):
             raise ValueError("--kv-cache-dtype mxfp4 requires a DSA model.")
+        if cfg.dcp_size > 1:
+            raise ValueError(
+                "--kv-cache-dtype mxfp4 is not supported with --dcp-size > 1."
+            )
         return
 
     if "fp4_e4m3_block16" in (

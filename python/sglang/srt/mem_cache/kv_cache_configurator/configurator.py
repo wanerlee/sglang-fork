@@ -2727,14 +2727,15 @@ class KVCacheConfigurator:
                 )
         if (
             main_kv_packed
-            and self.kv_cache_dtype in (torch.int8, torch.uint8)
+            and self.kv_cache_dtype == torch.int8
             and dcp_size > 1
             and not self.is_draft_worker
         ):
-            # DCP sparse attention has no reader for INT8 or MXFP4 records.
-            requested = "int8" if self.kv_cache_dtype == torch.int8 else "mxfp4"
+            # DCP sparse attention reads the packed record through
+            # kv_quant_sparse_flash_attention, which is wired for fp8_e4m3 on
+            # arch35 only; the INT8 record has no DCP read path yet.
             raise ValueError(
-                f"--kv-cache-dtype {requested} is not supported with --dcp-size > 1. "
+                "--kv-cache-dtype int8 is not supported with --dcp-size > 1. "
                 "Disable DCP or use --kv-cache-dtype bf16."
             )
         if (

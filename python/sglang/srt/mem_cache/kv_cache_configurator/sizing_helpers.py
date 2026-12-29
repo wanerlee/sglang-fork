@@ -50,7 +50,7 @@ def should_elide_dsa_index_k(
         ):
             return False
         if not (
-            kv_cache_dtype in (torch.float8_e4m3fn, torch.uint8)
+            kv_cache_dtype == torch.float8_e4m3fn
             and is_npu_arch35()
             and parallel.attn_dcp_size == 1
         ):

@@ -2764,7 +2764,6 @@ class AscendAttnBackend(AttentionBackend):
                 layer,
                 actual_seq_qlen,
                 actual_seq_lengths_kv,
-                is_prefill=True,
                 block_table=self.forward_metadata.block_tables,
             )
         return self._forward_unquantized_sparse(
@@ -2867,25 +2866,8 @@ class AscendAttnBackend(AttentionBackend):
         *,
         block_table,
         tile_size=None,
-        is_prefill=False,
     ):
         if packed_kv.dtype == torch.uint8:
-            # Unpack a layer once when prefill would gather more rows than it holds.
-            if (
-                is_prefill
-                and topk_indices.numel() >= packed_kv.shape[0] * packed_kv.shape[1]
-            ):
-                kv, rope = dequantize_mxfp4_kv_cache(packed_kv, q_nope.shape[-1])
-                return self._forward_unquantized_sparse(
-                    q_nope=q_nope,
-                    q_pe=q_pe,
-                    k_nope=kv.to(q_nope.dtype),
-                    k_pe=rope.to(q_pe.dtype).contiguous(),
-                    topk_indices=topk_indices,
-                    scaling=layer.scaling,
-                    actual_seq_qlen=actual_seq_qlen,
-                    actual_seq_lengths_kv=actual_seq_lengths_kv,
-                )
             return self._forward_mxfp4_sparse(
                 q_nope,
                 q_pe,
@@ -3209,7 +3191,6 @@ class AscendAttnBackend(AttentionBackend):
                     layer,
                     actual_seq_qlen,
                     actual_seq_lengths_kv,
-                    is_prefill=is_prefill,
                     block_table=self.forward_metadata.block_tables,
                 )
             else:
