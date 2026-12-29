@@ -3182,7 +3182,20 @@ class AscendAttnBackend(AttentionBackend):
                     fp8_attention=self.dcp_fp8_sparse_attention,
                 )
             # The pool decides the layout: k_nope is then the packed record.
-            if self.token_to_kv_pool.dsa_kv_cache_store_fp8:
+            packed = self.token_to_kv_pool.dsa_kv_cache_store_fp8
+            if (
+                packed
+                and is_prefill
+                and k_nope.dtype == torch.uint8
+                and self.qk_rope_head_dim > 0
+                and topk_indices.numel() >= k_nope.shape[0] * k_nope.shape[1]
+            ):
+                # Unpack once when top-k gathers would read at least a full layer.
+                k_nope, k_pe = dequantize_mxfp4_kv_cache(k_nope, q_nope.shape[-1])
+                k_nope = k_nope.to(q_nope.dtype)
+                k_pe = k_pe.to(q_pe.dtype).contiguous()
+                packed = False
+            if packed:
                 attn_out = self._forward_fp8_sparse(
                     q_nope,
                     q_pe,
