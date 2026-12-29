@@ -171,14 +171,6 @@ def configure_kv_cache_dtype(
         else:
             kv_cache_dtype = torch.float8_e4m3fn
     elif server_args_kv_cache_dtype == "mxfp4":
-        from sglang.srt.configs.model_config import is_deepseek_dsa
-
-        if (
-            not get_platform().is_npu
-            or model_config is None
-            or not is_deepseek_dsa(model_config.hf_config)
-        ):
-            raise ValueError("--kv-cache-dtype mxfp4 requires Ascend DSA")
         kv_cache_dtype = torch.uint8
     elif server_args_kv_cache_dtype == "mxfp8":
         kv_cache_dtype = torch.float8_e4m3fn

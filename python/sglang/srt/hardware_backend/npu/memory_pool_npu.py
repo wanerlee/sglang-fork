@@ -9,7 +9,6 @@ from sglang.srt.hardware_backend.npu.kv_capability import (
     DSA_KV_QUANT_BLOCK_SIZE,
     DSA_MXFP4_BLOCK_SIZE,
     PackedQuantKvCapability,
-    mxfp4_dsa_row_bytes,
     resolve_npu_kv_capability,
 )
 from sglang.srt.hardware_backend.npu.utils import is_npu_arch35
@@ -1010,7 +1009,6 @@ class NPUMLATokenToKVPool(MLATokenToKVPool):
         )
         if self.dsa_kv_cache_store_c8 and dtype == torch.uint8:
             self.quant_block_size = DSA_MXFP4_BLOCK_SIZE
-            assert kv_cache_dim == mxfp4_dsa_row_bytes(kv_lora_rank, qk_rope_head_dim)
             self.store_dtype = dtype
         elif self.dsa_kv_cache_store_c8:
             assert dtype.itemsize == 1
