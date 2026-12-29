@@ -251,7 +251,7 @@ class TestNpuMlaPoolLayout(CustomTestCase):
         latent, _ = dequantize_mxfp4_kv_cache(cache[3, 0, 0], 512)
         self.assertEqual(latent[:2].tolist(), [2, -4])
 
-        q = torch.zeros(4, 1, 512, dtype=torch.bfloat16)
+        q = torch.zeros(4, 1, 512, dtype=torch.float16)
         result = AscendAttnBackend._forward_mxfp4_sparse(
             q,
             q[..., :64],
@@ -262,6 +262,7 @@ class TestNpuMlaPoolLayout(CustomTestCase):
             torch.tensor([5, 2]),
             1.0,
         )
+        self.assertEqual(result.dtype, q.dtype)
         self.assertEqual(result[:, 0, 0].tolist(), [2, 1.5, 3, 0])
 
     def assertLayerIdsAlign(self, pool, expected, expected_state):

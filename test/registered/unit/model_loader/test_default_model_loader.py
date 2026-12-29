@@ -39,7 +39,10 @@ class TestDefaultCheckpointSelection(CustomTestCase):
             safetensors.torch.save_file({role + ".weight": torch.tensor([value])}, path)
             self.files.append(path)
         self.config = SimpleNamespace(
-            model_path=self.folder, revision=None, hf_config=SimpleNamespace()
+            model_path=self.folder,
+            revision=None,
+            hf_config=SimpleNamespace(),
+            quantization=None,
         )
         self.model = SimpleNamespace(
             is_unused_checkpoint_weight=lambda name: not name.startswith("draft.")
@@ -90,6 +93,24 @@ class TestDefaultCheckpointSelection(CustomTestCase):
                 resolved = self.loader.resolve_model_weights(self.config, self.model)
                 self.assertEqual(resolved[0].weight_files, (self.files[1],))
                 self._assert_only_draft_weight_loaded()
+
+    def test_modelslim_index_fallback(self):
+        def selected(**options):
+            (source,) = self.loader.resolve_model_weights(
+                self.config, SimpleNamespace(**options)
+            )
+            return set(source.weight_files)
+
+        index = os.path.join(self.folder, "quant_model_weights.safetensors.index.json")
+        with open(index, "w") as f:
+            json.dump({"weight_map": {"main.weight": "main.safetensors"}}, f)
+        self.assertEqual(selected(), set(self.files))
+        self.config.quantization = "modelslim"
+        self.assertEqual(selected(), {self.files[0]})
+        self.assertEqual(selected(safetensors_index_file=None), set(self.files))
+        with open(os.path.join(self.folder, "model.safetensors.index.json"), "w") as f:
+            json.dump({"weight_map": {"draft.weight": "draft.safetensors"}}, f)
+        self.assertEqual(selected(), {self.files[1]})
 
     def test_unadapted_model_keeps_all_files(self):
         resolved = self.loader.resolve_model_weights(self.config, SimpleNamespace())
@@ -161,7 +182,10 @@ class TestDefaultCheckpointSelection(CustomTestCase):
             )
             loader = DefaultModelLoader(LoadConfig(load_format="pt"))
             config = SimpleNamespace(
-                model_path=folder, revision=None, hf_config=SimpleNamespace()
+                model_path=folder,
+                revision=None,
+                hf_config=SimpleNamespace(),
+                quantization=None,
             )
             resolved = loader.resolve_model_weights(config, model)
             self.assertFalse(resolved[0].use_safetensors)

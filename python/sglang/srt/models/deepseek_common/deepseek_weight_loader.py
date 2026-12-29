@@ -421,6 +421,11 @@ class DeepseekV2WeightLoaderMixin:
             }
             weight_names = []
 
+            is_modelslim = (
+                _is_npu
+                and self.quant_config is not None
+                and self.quant_config.get_name() == "modelslim"
+            )
             num_unused_expert_input_scale = 0
             for name, loaded_weight in weights:
                 if expert_input_scale_unused and _EXPERT_INPUT_SCALE_RE.search(name):
@@ -474,15 +479,14 @@ class DeepseekV2WeightLoaderMixin:
                                 ):
                                     continue
 
-                if (
-                    _is_npu
-                    and self.quant_config is not None
-                    and self.quant_config.get_name() == "modelslim"
-                    and name.endswith((".scale", ".offset"))
-                ):
-                    name = maybe_remap_kv_scale_name(name, params_dict)
-                    if name is None:
+                if is_modelslim:
+                    # NextN loads the global rotation separately from rot.safetensors.
+                    if name == "rot.weight":
                         continue
+                    if name.endswith((".scale", ".offset")):
+                        name = maybe_remap_kv_scale_name(name, params_dict)
+                        if name is None:
+                            continue
 
                 fused_expert_param = _load_fused_expert_tensor(
                     name, loaded_weight, params_dict
@@ -499,8 +503,7 @@ class DeepseekV2WeightLoaderMixin:
                             loaded_params.add(shape_param)
                     continue
 
-                # NextN reads ModelSlim's rotation from rot.safetensors.
-                if name == "rot.weight" or "rotary_emb.inv_freq" in name:
+                if "rotary_emb.inv_freq" in name:
                     continue
 
                 if ".indexer." in name and (

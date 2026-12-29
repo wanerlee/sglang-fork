@@ -2877,6 +2877,8 @@ class AscendAttnBackend(AttentionBackend):
             blocks = table[batch[chunk, None], idx // page]
             slots = (blocks * page + idx % page).masked_fill(~valid, 0)
             kv, rope = dequantize_mxfp4_kv_cache(rows[slots], rank)
+            kv = kv.to(q.dtype)
+            rope = rope.to(q_rope.dtype)
             kv.masked_fill_(~valid[..., None], 0)
             scores = torch.bmm(q[chunk], kv.transpose(1, 2)).float()
             scores += torch.bmm(q_rope[chunk], rope.transpose(1, 2)).float()

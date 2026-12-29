@@ -644,6 +644,15 @@ class DefaultModelLoader(BaseModelLoader):
 
         @classmethod
         def init_new(cls, model_config: ModelConfig, model):
+            default_index = SAFE_WEIGHTS_INDEX_NAME
+            if model_config.quantization == "modelslim":
+                folder = model_config.model_path
+                quant_index = "quant_model_weights.safetensors.index.json"
+                if not os.path.isfile(
+                    os.path.join(folder, default_index)
+                ) and os.path.isfile(os.path.join(folder, quant_index)):
+                    default_index = quant_index
+
             return cls(
                 model_config.model_path,
                 model_config.revision,
@@ -654,7 +663,7 @@ class DefaultModelLoader(BaseModelLoader):
                 ),
                 model_config=model_config,
                 safetensors_index_file=getattr(
-                    model, "safetensors_index_file", SAFE_WEIGHTS_INDEX_NAME
+                    model, "safetensors_index_file", default_index
                 ),
                 is_unused_weight=getattr(model, "is_unused_checkpoint_weight", None),
             )
